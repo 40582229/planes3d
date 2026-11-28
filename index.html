@@ -2,20 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/MapMoneyApp/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script src="https://unpkg.com/maplibre-gl@latest/dist/maplibre-gl.js"></script>
-    <link
-      href="https://unpkg.com/maplibre-gl@latest/dist/maplibre-gl.css"
-      rel="stylesheet"
-    />
-    <script src="https://unpkg.com/maplibre-3d"></script>
-
-    <title>Vite + React + TS</title>
-    <script type="module" crossorigin src="/MapMoneyApp/assets/index-D9kkzxuY.js"></script>
-    <link rel="stylesheet" crossorigin href="/MapMoneyApp/assets/index-ZqIS0BSw.css">
+    <title>planes3d</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05070d;
+      }
+      canvas.canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+    <script type="module" crossorigin src="/planes3d/assets/index-CvmvwiM5.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <canvas class="canvas"></canvas>
   </body>
 </html>

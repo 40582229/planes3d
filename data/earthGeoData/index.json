@@ -1,0 +1,112 @@
+{
+  "format": "earthGeoData-index/1",
+  "generated": "2026-10-31",
+  "root": "./",
+  "totals": {
+    "datasets": 4,
+    "bytes": 78297914,
+    "megabytes": 78.3,
+    "records": 0
+  },
+  "licences": {
+    "public domain (NOAA / USGS / CCOM)": [
+      "etopo2022-bed-4096",
+      "etopo2022-surface-4096"
+    ],
+    "public domain / CC0 (Tilezen)": [
+      "terrain-4096"
+    ],
+    "public domain (NASA EOSDIS)": [
+      "landcover-4096"
+    ]
+  },
+  "byKind": {
+    "grid": 4
+  },
+  "datasets": [
+    {
+      "id": "etopo2022-bed-4096",
+      "path": "etopo/etopo2022-bed-4096.json",
+      "kind": "grid",
+      "title": "ETOPO 2022 global relief — bedrock, 4096x2048",
+      "width": 4096,
+      "height": 2048,
+      "unit": "m",
+      "bytes": 22370910,
+      "sourceBytes": 16777216,
+      "sha256": "b7b6c1402cec296a6af1123fee4f215b8c7c24b9a51aee25e9b177db51417785",
+      "licence": "public domain (NOAA / USGS / CCOM)",
+      "attribution": "ETOPO 2022, NOAA National Centers for Environmental Information (NCEI)",
+      "retrieved": "2026-10-14",
+      "stats": {
+        "min": -10688,
+        "max": 7064,
+        "mean": -2128.240284204483,
+        "count": 8388608
+      }
+    },
+    {
+      "id": "etopo2022-surface-4096",
+      "path": "etopo/etopo2022-surface-4096.json",
+      "kind": "grid",
+      "title": "ETOPO 2022 global relief — ice surface, 4096x2048",
+      "width": 4096,
+      "height": 2048,
+      "unit": "m",
+      "bytes": 22370911,
+      "sourceBytes": 16777216,
+      "sha256": "0fe5d4db7848c3f01d2c82743587f8a5dc3f40a2871c7cdede07bc745e3a2c1b",
+      "licence": "public domain (NOAA / USGS / CCOM)",
+      "attribution": "ETOPO 2022, NOAA National Centers for Environmental Information (NCEI)",
+      "retrieved": "2026-10-14",
+      "stats": {
+        "min": -10688,
+        "max": 7064,
+        "mean": -1896.7995374202728,
+        "count": 8388608
+      }
+    },
+    {
+      "id": "terrain-4096",
+      "path": "terrain/terrain-4096.json",
+      "kind": "grid",
+      "title": "Terrarium elevation, 4096x2048 (0.0879° per cell)",
+      "width": 4096,
+      "height": 2048,
+      "unit": "m",
+      "bytes": 22370383,
+      "sourceBytes": 16777216,
+      "sha256": "05fb24dab3692cd3bc158e41fac2c238d85910e40a22246a87f7f0a46e37efad",
+      "licence": "public domain / CC0 (Tilezen)",
+      "attribution": "Elevation tiles by Mapzen/Tilezen, via the AWS Open Data program",
+      "retrieved": "2026-10-14",
+      "stats": {
+        "min": -10593,
+        "max": 7320,
+        "mean": -2095.288790345192,
+        "count": 8388608
+      }
+    },
+    {
+      "id": "landcover-4096",
+      "path": "landcover/landcover-4096.json",
+      "kind": "grid",
+      "title": "MODIS IGBP land cover, 4096x2048 (0.0879° per cell)",
+      "width": 4096,
+      "height": 2048,
+      "unit": "class",
+      "bytes": 11185710,
+      "sourceBytes": 8388608,
+      "sha256": "b8781f252a18fb8600b668375f1c4f38cd4d5f40867eb14ba6dd07ac331e0d3e",
+      "licence": "public domain (NASA EOSDIS)",
+      "attribution": "MODIS Land Cover Type (MCD12Q1), NASA LP DAAC, via NASA GIBS",
+      "retrieved": "2026-10-26",
+      "stats": {
+        "min": 1,
+        "max": 17,
+        "mean": 15.06943929195404,
+        "count": 8388608
+      }
+    }
+  ]
+}
