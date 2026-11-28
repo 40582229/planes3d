@@ -442,9 +442,156 @@ const backAxis = new three.Vector3()
 const basis = new three.Matrix4()
 const RADIANS = Math.PI / 180
 
-function orient(mesh: three.Object3D, x: number, y: number, z: number, track: number | undefined): void {
+/* ── attitude: two of the three axes are not in the feed ────────────────────
+   Yaw is given. Nothing else is — 1090ES carries no roll and no pitch, at any
+   message rate — so the other two are derived from what it does carry.
+
+   Pitch is the flight-path angle, atan(climb rate / ground speed). Honest, and
+   only 2–4° in the cruise, which is invisible on a plane a few hundred pixels
+   long; PITCH_SCALE buys the legibility back. Set it to 1 for the true angle.
+
+   Bank is not measured, it is inferred from how fast the track is turning: a
+   coordinated turn at speed v and rate ω banks atan(v·ω / g), which is what a
+   turn coordinator assumes and is right for anything not slipping. Note how
+   sharp that is — at cruise speed a standard turn really is only about 1°/s —
+   and that SBS sends whole degrees, about once a second, so one degree of
+   jitter is twenty degrees of bank. The easing in tick() is the damping. */
+const PITCH_SCALE = 4
+/* Not 20°. A 20° cap is reached at 2,215 fpm and 250 kt — an ordinary initial
+   climb — and the nose would sit pinned at exactly the limit for minutes, then
+   step when the aircraft accelerates. At 35° the cap needs about 3,900 fpm at
+   250 kt, so it is only ever a guard against a bad estimate. */
+const PITCH_LIMIT = 35 * RADIANS
+const BANK_LIMIT = 45 * RADIANS
+const PITCH_TAU = 0.6 // seconds to settle: the slope updates about once a second
+const BANK_TAU = 1.2 // slower, because one noise degree is twenty of bank
+const KNOTS_TO_FEET_PER_MINUTE = 101.269
+const KNOTS_TO_METRES_PER_SECOND = 0.514444
+const GRAVITY = 9.80665
+
+/* ── motion, and what a message is allowed to do to it ──────────────────────
+   The drawn position is the truth and the feed only corrects it. Every frame it
+   carries itself along its own velocity and then absorbs a slice of whatever
+   error the last fix left, so a message never makes an aircraft move — messages
+   only ever nudge one. That is the whole difference between traffic that stairs
+   across the sky and traffic that flies.
+
+   The velocity comes from the feed's groundspeed and track, which are reported
+   many times more often than a position; differencing two fixes is the fallback.
+   Both are blended rather than replaced, because track is whole degrees and
+   following it step for step would make every aircraft twitch. */
+const CORRECTION_TAU = 0.5 // seconds to absorb a fix's error
+/* Blending per *message* would make a turn four times slower if the relay ever
+   backed off, and three messages arriving in the same millisecond would apply
+   87% of a change at once. Blend per second instead. */
+const VELOCITY_TAU = 0.18 // seconds
+
+/* Altitude is the one axis with a velocity of its own to integrate, so its
+   correction is only there to trim: short, and with a snap for the case where
+   dead reckoning has genuinely lost it. */
+const ALT_CORRECTION_TAU = 3 // seconds — the integrator does the work, this only trims
+/* Both in *drawn* metres, so they scale with how far the altitude is exaggerated:
+   what has to be ignored is 25 reported feet, whatever that is worth on screen. */
+const ALT_SNAP_M = 130 * 0.3048 * ALTITUDE_SCALE
+/* 25 ft is the resolution the altitude is *reported* at, so a disagreement
+   smaller than half of that is the report being coarse, not the model being
+   wrong. Chasing it would put the 25 ft steps straight back into the vertical
+   velocity, which is the whole thing the integrator was added to remove. */
+const ALT_DEADBAND_M = 25 * 0.3048 * ALTITUDE_SCALE // one full reporting step
+/* Altitude arrives quantised to 25 ft and at whatever interval the transponder
+   felt like, so a difference between two consecutive steps is worthless: on this
+   feed it swings between -15,000 and +16,000 fpm — a nose that flails. A
+   staircase's corners, though, sit exactly on the ramp underneath it, so a line
+   fitted through the corners measures the ramp and not the steps. Seven seconds
+   of them is long enough to resolve a 350 fpm climb and short enough that a
+   level-off is still seen. */
+const CLIMB_WINDOW = 7 // seconds of altitude history to fit a slope through
+const MIN_CLIMB_SPAN = 1 // seconds of history before the slope is believed
+const MAX_CLIMB_FPM = 6000 // nothing passenger-carrying climbs faster than this
+/* A slow climb moves 25 ft every five seconds, so "no altitude change lately" is
+   only evidence of levelling off relative to how often this aircraft has been
+   stepping. Waiting a fixed time either cuts real slow climbs short or lets a
+   levelled aircraft keep climbing on screen for eight seconds. */
+const LEVEL_FACTOR = 2 // step intervals of silence that mean levelled off
+const MIN_LEVEL_MS = 1500
+const CLIMB_DECAY_TAU = 0.6 // seconds to fade the nose back to level
+const COAST_AFTER = 3000 // ms of silence before the velocity starts fading
+const COAST_OVER = 4000 // ms the fade takes — a dead feed slows to a stop
+/* A report can disagree with the last one by hundreds of metres: dump1090
+   re-sends a stale position, or an MLAT fix drifts. Absorbing that at the same
+   rate as a two-metre wobble would drag the model sideways across the sky, so
+   one fix is only allowed to close this much of the gap and the rest is left to
+   the fixes that follow. */
+const MAX_CORRECTION_METRES = 250
+const MAX_PLAUSIBLE_KNOTS = 800 // a fix implying more than this is a bad fix
+
+/* Metres in one degree of latitude on the Earth the projector is a model of. Only
+   needed to read a speed in knots as a velocity in degrees; everything else about
+   the size of the planet belongs to the projector. */
+const METRES_PER_DEGREE = (6371000 * Math.PI) / 180
+
+const X_AXIS = new three.Vector3(1, 0, 0)
+const Z_AXIS = new three.Vector3(0, 0, 1)
+const pitchTurn = new three.Quaternion()
+const bankTurn = new three.Quaternion()
+
+function clamp(value: number, low: number, high: number): number {
+  return value < low ? low : value > high ? high : value
+}
+
+/* Least-squares slope through the altitude samples, in feet per minute. Every
+   sample counts equally, which is right here: they are irregular in time, not in
+   reliability.
+
+   A staircase's corners lie exactly on the ramp underneath it, so fitting a line
+   through the corners measures the ramp rather than the steps — which is why
+   this is a fit and not a difference. */
+function climbRate(
+  samples: readonly (readonly [number, number])[],
+  previous: number,
+): number {
+  const n = samples.length
+  /* Two points that are far enough apart are a real measurement. Fewer than that
+     is no measurement at all, and saying zero is a lie the nose has to act out —
+     so the last answer stands until there is a better one. */
+  if (n < 2 || samples[n - 1][0] - samples[0][0] < MIN_CLIMB_SPAN) return previous
+
+  let sumT = 0
+  let sumM = 0
+  for (const [t, m] of samples) {
+    sumT += t
+    sumM += m
+  }
+  const meanT = sumT / n
+  const meanM = sumM / n
+
+  let covariance = 0
+  let variance = 0
+  for (const [t, m] of samples) {
+    const dt = t - meanT
+    covariance += dt * (m - meanM)
+    variance += dt * dt
+  }
+  if (variance < 1e-9) return 0
+
+  /* feet per second -> feet per minute */
+  return clamp((covariance / variance) * 60, -MAX_CLIMB_FPM, MAX_CLIMB_FPM)
+}
+
+/* 359° to 1° is two degrees of turn, not minus three hundred and fifty-eight. */
+function shortestAngle(degrees: number): number {
+  return ((degrees % 360) + 540) % 360 - 180
+}
+
+function orient(
+  mesh: three.Object3D,
+  position: three.Vector3,
+  track: number | undefined,
+  pitch: number,
+  bank: number,
+): void {
   if (VIEW.surface === 'sphere') {
-    upAxis.set(x, y, z).normalize()
+    upAxis.copy(position).normalize()
     eastAxis.crossVectors(POLE, upAxis)
     /* Exactly at a pole the pole axis and the vertical are the same line and
        there is no east. Any direction will do; +x keeps the maths finite. */
@@ -467,11 +614,71 @@ function orient(mesh: three.Object3D, x: number, y: number, z: number, track: nu
   backAxis.copy(heading).negate()
 
   mesh.quaternion.setFromRotationMatrix(basis.makeBasis(rightAxis, upAxis, backAxis))
+
+  /* Pitch and bank go on in the aircraft's own frame, which is what multiplying
+     on the right does. Nose up is a positive turn about local +X (it swings -Z
+     toward +Y); right wing down is a negative turn about local +Z, which is why
+     a right turn — a positive bank — is applied negated. */
+  if (pitch !== 0) mesh.quaternion.multiply(pitchTurn.setFromAxisAngle(X_AXIS, pitch))
+  if (bank !== 0) mesh.quaternion.multiply(bankTurn.setFromAxisAngle(Z_AXIS, -bank))
 }
 
 interface Tracked {
   readonly mesh: three.Group
   lastSeen: number
+  /** Where the feed last put this aircraft, and which way it said it was going. */
+  track?: number
+  /** Relay clock when that track arrived — the gap between two of them is the
+   *  only denominator available for a turn rate, and it is not fixed. */
+  trackAt: number
+  /** Current and wanted attitude in radians. Current eases toward wanted in
+   *  tick(), because the feed updates about once a second and a rotation snapped
+   *  into place once a second looks like a stutter. */
+  pitch: number
+  bank: number
+  targetPitch: number
+  targetBank: number
+  /** The last position fix, and when we heard it — local clock, because the
+   *  relay's is not ours and only the gaps between messages matter. */
+  fixLon: number
+  fixLat: number
+  fixTime: number
+  /** Velocity those fixes imply, smoothed: degrees and metres per second. */
+  velLon: number
+  velLat: number
+  /** The drawn position, owned by tick(): carried forward every frame under its
+   *  own velocity, then corrected by whatever the last fix says it should be. */
+  posLon: number
+  posLat: number
+  posAltM: number
+  corrLon: number
+  corrLat: number
+  corrAltM: number
+  /** Altitude is its own stream: 25 ft steps every second or so while positions
+   *  are a second apart, and `verticalRate` is never in this feed at all, so the
+   *  climb rate has to come from the altitude itself. */
+  altM: number
+  altTime: number
+  /** (seconds, feet) for the last CLIMB_WINDOW seconds of altitude — feet as
+   *  reported, not the exaggerated metres the model is drawn at, so that drawing
+   *  aircraft higher or lower never changes what the climb rate means. */
+  altSamples: Array<[number, number]>
+  /** How often the altitude has actually been stepping, and the silence that
+   *  therefore means it has levelled off. Latched, because deriving it from the
+   *  current climb rate makes it grow as the climb decays, which switches the
+   *  decay off half way and leaves the nose stuck part-way up. */
+  stepInterval: number
+  levelAfterMs: number
+  climb: number
+  /** What the last message said about its speed and whether it is flying. */
+  speedKt: number
+  airborne: boolean
+  /** When anything at all last arrived, position or not — the aircraft is still
+   *  flying even while its fixes are stale, because speed and track keep coming. */
+  lastHeard: number
+  /** When the velocity was last blended, so the blend can be per second rather
+   *  than per message. */
+  velTime: number
 }
 
 const traffic = new Map<string, Tracked>()
@@ -536,24 +743,201 @@ function receive(raw: string): void {
      sitting on a taxiway is not traffic — do not fly an aeroplane icon to it. */
   if (message.category?.startsWith('C')) return
 
+  const now = performance.now()
+
+  // feet in the feed, metres here, because the projector's exaggeration is per metre
+  const altitudeM = (message.altitude ?? 0) * 0.3048 * ALTITUDE_SCALE
+
   let entry = traffic.get(message.hex)
+  const created = entry === undefined
   if (!entry) {
     const template = templates.get(MODEL_FOR[message.category ?? ''] ?? FALLBACK_MODEL)
     if (!template) return // models still loading, or one of them failed
-    entry = { mesh: template.clone(true), lastSeen: 0 }
+    entry = {
+      mesh: template.clone(true),
+      lastSeen: 0,
+      trackAt: 0,
+      pitch: 0,
+      bank: 0,
+      targetPitch: 0,
+      targetBank: 0,
+      fixLon: message.lon,
+      fixLat: message.lat,
+      fixTime: -1, // a real timestamp can be 0; nothing else can be negative
+      velLon: 0,
+      velLat: 0,
+      posLon: message.lon,
+      posLat: message.lat,
+      posAltM: altitudeM,
+      corrLon: 0,
+      corrLat: 0,
+      corrAltM: 0,
+      altM: altitudeM,
+      altTime: -1,
+      altSamples: [],
+      stepInterval: 1,
+      levelAfterMs: MIN_LEVEL_MS,
+      climb: 0,
+      speedKt: 0,
+      airborne: false,
+      lastHeard: 0,
+      velTime: 0,
+    }
     scene.add(entry.mesh)
     traffic.set(message.hex, entry)
   }
 
-  // feet in the feed, metres here, because the projector's exaggeration is per metre
-  const altitudeM = (message.altitude ?? 0) * 0.3048 * ALTITUDE_SCALE
-  place.write(at, 0, message.lon, message.lat, altitudeM)
-  entry.mesh.position.set(at[0], at[1], at[2])
+  /* Groundspeed and track are a vector — in polar form, and in every message,
+     which means a turn is caught the moment the transponder reports it rather
+     than a second later when a position moves. */
+  const mps = (message.speed ?? 0) * KNOTS_TO_METRES_PER_SECOND
+  const course = (message.track ?? 0) * RADIANS
+  const cosLat = Math.cos(message.lat * RADIANS)
 
-  /* The map writer says *where*; this says *which way*. On the plane it is one
-     turn about y; on the globe the aircraft's up is a different direction in
-     every place on it. */
-  orient(entry.mesh, at[0], at[1], at[2], message.track)
+  const moved =
+    entry.fixTime < 0 ||
+    message.lon !== entry.fixLon ||
+    message.lat !== entry.fixLat
+
+  const blend = 1 - Math.exp(-Math.min(0.5, (now - entry.velTime) / 1000) / VELOCITY_TAU)
+  entry.velTime = now
+
+  if (message.speed !== undefined && message.track !== undefined) {
+    const targetLat = (mps * Math.cos(course)) / METRES_PER_DEGREE
+    const targetLon =
+      cosLat > 1e-6 ? (mps * Math.sin(course)) / (METRES_PER_DEGREE * cosLat) : 0
+    entry.velLat += (targetLat - entry.velLat) * blend
+    entry.velLon += (targetLon - entry.velLon) * blend
+  } else if (moved && entry.fixTime >= 0) {
+    /* No polar pair in this message, so fall back to the last two fixes — after
+       checking that they describe something that could be an aircraft. A fix
+       implying 3,000 kt is a re-sent stale position or two messages out of
+       order, and differencing it would fling the model across the county. */
+    const span = (now - entry.fixTime) / 1000
+    if (span > 0.05) {
+      const measuredLon = (message.lon - entry.fixLon) / span
+      const measuredLat = (message.lat - entry.fixLat) / span
+      const knots =
+        (Math.hypot(measuredLat, measuredLon * cosLat) * METRES_PER_DEGREE) /
+        KNOTS_TO_METRES_PER_SECOND
+      if (knots < MAX_PLAUSIBLE_KNOTS) {
+        entry.velLon += (measuredLon - entry.velLon) * blend
+        entry.velLat += (measuredLat - entry.velLat) * blend
+      }
+    }
+  }
+
+  if (moved) {
+    /* How far the drawing has drifted from the report, clamped, then absorbed
+       over the next half second. Set rather than added: a newer fix is a better
+       total than an older leftover. */
+    const errorLon = message.lon - entry.posLon
+    const errorLat = message.lat - entry.posLat
+    const errorMetres = Math.hypot(
+      errorLat * METRES_PER_DEGREE,
+      errorLon * METRES_PER_DEGREE * cosLat,
+    )
+    const share = errorMetres > MAX_CORRECTION_METRES ? MAX_CORRECTION_METRES / errorMetres : 1
+    entry.corrLon = errorLon * share
+    entry.corrLat = errorLat * share
+    entry.fixLon = message.lon
+    entry.fixLat = message.lat
+    entry.fixTime = now
+  }
+
+  entry.lastHeard = now
+
+  /* Altitude, on its own clock. It changes far more often than the position, and
+     the climb rate the feed never sends is recovered from it here. */
+  if (message.altitude === undefined) {
+    /* No altitude in this message is not an altitude of zero: at cruise that
+       would be a ten-kilometre dive. */
+  } else if (entry.altTime < 0) {
+    entry.altM = altitudeM
+    entry.altTime = now
+    entry.posAltM = altitudeM
+    entry.altSamples.push([now / 1000, message.altitude])
+  } else if (altitudeM !== entry.altM) {
+    const gap = (now - entry.altTime) / 1000
+    if (gap > 0.2) {
+      entry.stepInterval += (gap - entry.stepInterval) * 0.4
+      entry.levelAfterMs = Math.max(
+        MIN_LEVEL_MS,
+        LEVEL_FACTOR * entry.stepInterval * 1000,
+      )
+    }
+
+    entry.altM = altitudeM
+    entry.altTime = now
+
+    const errorAlt = altitudeM - entry.posAltM
+    if (Math.abs(errorAlt) > ALT_SNAP_M) {
+      // dead reckoning has lost it: put it on the report, don't drag it there
+      entry.posAltM = altitudeM
+      entry.corrAltM = 0
+    } else {
+      const excess = Math.abs(errorAlt) - ALT_DEADBAND_M
+      entry.corrAltM = excess > 0 ? Math.sign(errorAlt) * excess : 0
+    }
+
+    /* After a long gap the window still holds the climb from before it, and
+       fitting this new point against those would read a slope between two
+       unrelated moments. Start again. */
+    if (gap > Math.max(10, 4 * entry.stepInterval)) entry.altSamples.length = 0
+
+    const seconds = now / 1000
+    entry.altSamples.push([seconds, message.altitude])
+    while (entry.altSamples.length > 2 && entry.altSamples[0][0] < seconds - CLIMB_WINDOW) {
+      entry.altSamples.shift()
+    }
+    entry.climb = climbRate(entry.altSamples, entry.climb)
+  }
+
+  /* Placed once, on the frame it appears, so it does not flash at the centre of
+     the Earth while it waits for the first frame of tick(). */
+  if (created) {
+    place.write(at, 0, message.lon, message.lat, altitudeM)
+    entry.mesh.position.set(at[0], at[1], at[2])
+  }
+
+  /* What this message says about how it is flying. The angles themselves are
+     worked out every frame in tick(), because the climb rate is derived over time
+     and the pitch has to keep following it between messages. */
+  entry.speedKt = message.speed ?? 0
+  entry.airborne = !message.onGround && entry.speedKt > 30
+
+  /* Bank, from the turn: how far the track moved since the last message that
+     carried one, over the time between the two. The gap is whatever the feed
+     chose, so an implausible one is ignored instead of trusted. */
+  if (
+    entry.airborne &&
+    message.track !== undefined &&
+    entry.track !== undefined &&
+    entry.trackAt > 0
+  ) {
+    const gap = (now - entry.trackAt) / 1000 // local, like the motion
+    if (gap > 0.3 && gap < 5) {
+      const rate = (shortestAngle(message.track - entry.track) * RADIANS) / gap // rad/s
+      const metresPerSecond = entry.speedKt * KNOTS_TO_METRES_PER_SECOND
+      entry.targetBank = clamp(
+        Math.atan((metresPerSecond * rate) / GRAVITY),
+        -BANK_LIMIT,
+        BANK_LIMIT,
+      )
+    }
+  } else if (!entry.airborne) {
+    entry.targetBank = 0
+  }
+
+  if (message.track !== undefined) {
+    entry.track = message.track
+    entry.trackAt = now
+  }
+
+  /* The map writer says *where*; orient says *which way*. Called here so a new
+     aircraft is turned the right way on the frame it appears, and again every
+     frame in tick() so the easing shows. */
+  orient(entry.mesh, entry.mesh.position, entry.track, entry.pitch, entry.bank)
 
   entry.lastSeen = Date.now()
 }
@@ -575,7 +959,21 @@ listen()
    two clocks are not the same clock. */
 const STALE_MS = 30_000
 
+let lastFrame = performance.now()
+
 function tick(): void {
+  /* One delta for the whole frame, so the easing below runs at the same speed on
+     a 144 Hz screen as on a 60 Hz one, and survives a tab that was in the
+     background (a two-second gap would otherwise snap every rotation). */
+  const now = performance.now()
+  const delta = Math.min((now - lastFrame) / 1000, 0.25)
+  lastFrame = now
+  const easePitch = 1 - Math.exp(-delta / PITCH_TAU)
+  const easeBank = 1 - Math.exp(-delta / BANK_TAU)
+  const easeCorrection = 1 - Math.exp(-delta / CORRECTION_TAU)
+  const easeAltCorrection = 1 - Math.exp(-delta / ALT_CORRECTION_TAU)
+  const easeClimb = 1 - Math.exp(-delta / CLIMB_DECAY_TAU)
+
   /* The target is what the camera orbits. On the map, let it sink below the
      ground — vertical panning will do it — and the camera follows it underneath,
      so the input is clamped instead. Clamping the camera afterwards would be
@@ -587,15 +985,81 @@ function tick(): void {
 
   const cutoff = Date.now() - STALE_MS
   for (const [hex, entry] of traffic) {
-    if (entry.lastSeen > cutoff) continue
-    scene.remove(entry.mesh)
-    traffic.delete(hex)
+    if (entry.lastSeen <= cutoff) {
+      scene.remove(entry.mesh)
+      traffic.delete(hex)
+      continue
+    }
+
+    /* Fly it. The position moves itself along its own velocity, then absorbs a
+       slice of the last fix's error, so the aircraft is in motion on every frame
+       no matter when the last message was. Only a feed that has gone completely
+       quiet lets it coast to a stop, rather than sailing off the globe. */
+    const silence = now - entry.lastHeard - COAST_AFTER
+    const coasting = silence <= 0 ? 1 : clamp(1 - silence / COAST_OVER, 0, 1)
+    entry.posLon += entry.velLon * delta * coasting
+    entry.posLat += entry.velLat * delta * coasting
+    /* Up is carried the same way as across, from the climb rate the slope through
+       the altitude gives. Without this the only thing moving the aircraft
+       vertically would be the correction, which turns every 25 ft report into a
+       velocity step. */
+    entry.posAltM += (entry.climb / 60) * 0.3048 * delta * coasting
+
+    entry.posLon += entry.corrLon * easeCorrection
+    entry.posLat += entry.corrLat * easeCorrection
+    entry.posAltM += entry.corrAltM * easeAltCorrection
+    entry.corrLon -= entry.corrLon * easeCorrection
+    entry.corrLat -= entry.corrLat * easeCorrection
+    entry.corrAltM -= entry.corrAltM * easeAltCorrection
+
+    place.write(at, 0, entry.posLon, entry.posLat, entry.posAltM)
+    entry.mesh.position.set(at[0], at[1], at[2])
+
+    /* A climb rate that has stopped changing means it levelled off, and a nose
+       held up by the last thing it ever said would be wrong forever. */
+    /* Levelling off is silence, and how long silence has to last depends on how
+       often this aircraft's altitude has been stepping — a 2000 fpm climb steps
+       every 0.75 s and is plainly level after two-and-a-half steps, while a
+       400 fpm one steps every 3.75 s and would be cut short by the same rule. */
+    if (now - entry.altTime > entry.levelAfterMs) entry.climb += (0 - entry.climb) * easeClimb
+
+    /* Climb rate over ground speed is the tangent of the flight-path angle. */
+    entry.targetPitch = entry.airborne
+      ? clamp(
+          Math.atan2(entry.climb, entry.speedKt * KNOTS_TO_FEET_PER_MINUTE) *
+            PITCH_SCALE,
+          -PITCH_LIMIT,
+          PITCH_LIMIT,
+        )
+      : 0
+
+    entry.pitch += (entry.targetPitch - entry.pitch) * easePitch
+    entry.bank += (entry.targetBank - entry.bank) * easeBank
+    orient(entry.mesh, entry.mesh.position, entry.track, entry.pitch, entry.bank)
   }
 
   renderer.render(scene, camera)
   window.requestAnimationFrame(tick)
 }
 tick()
+
+/* A hidden tab stops getting frames, so the integrator misses every metre flown
+   while it was away — and because the frame delta is clamped it can never make
+   that up in one step, it flies at double speed for ten seconds afterwards. Put
+   the drawing back on the last fix instead. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return
+  lastFrame = performance.now()
+  for (const entry of traffic.values()) {
+    if (entry.fixTime < 0) continue
+    entry.posLon = entry.fixLon
+    entry.posLat = entry.fixLat
+    entry.posAltM = entry.altM
+    entry.corrLon = 0
+    entry.corrLat = 0
+    entry.corrAltM = 0
+  }
+})
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight
