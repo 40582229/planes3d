@@ -53,14 +53,22 @@ function earthGeoData(): Plugin {
       });
     },
 
+    /* Only the manifest and the terrain grid main.ts loads. The package also
+       ships etopo and landcover (another ~50 MB) that this page never fetches. */
     closeBundle() {
-      cpSync(root, join(outDir, 'data/earthGeoData'), { recursive: true });
+      const target = join(outDir, 'data/earthGeoData');
+      cpSync(join(root, 'index.json'), join(target, 'index.json'));
+      cpSync(join(root, 'terrain'), join(target, 'terrain'), { recursive: true });
     },
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [earthGeoData()],
+
+  /* GitHub Pages serves this repo at /planes3d/, so the build's URLs need that
+     prefix. Dev stays at / so the dataset middleware above keeps matching. */
+  base: command === 'build' ? '/planes3d/' : '/',
 
   /* main.ts awaits its data at the top level — the elevation grid and the
      thirteen aircraft models have to be in hand before the first frame is
@@ -75,4 +83,4 @@ export default defineConfig({
     host: true,
     allowedHosts: true,
   },
-});
+}));

@@ -46,7 +46,8 @@ import type { GlobeView } from 'earth-geo-data'
    spelled out.
    ─────────────────────────────────────────────────────────────────────────── */
 
-const elevation = await loadElevationGrid('terrain-4096',{ base: '/data/earthGeoData/'})
+// BASE_URL is '/' in dev and '/planes3d/' on GitHub Pages
+const elevation = await loadElevationGrid('terrain-4096', { base: `${import.meta.env.BASE_URL}data/earthGeoData/` })
 /* The one description of the scene's scale. The mesh, the aircraft placer and
    the camera framing all read it, so they cannot drift apart — which is exactly
    what had happened here: the view had grown to radius 10000 while the camera
@@ -703,7 +704,7 @@ const MODEL_KEYS = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
 function loadModel(key: string): Promise<[string, three.Group]> {
   return new Promise((resolve, reject) => {
     new GLTFLoader().load(
-      `/data/models/ac_${key}.glb`,
+      `${import.meta.env.BASE_URL}data/models/ac_${key}.glb`,
       (gltf) => {
         const model = gltf.scene
         model.rotation.y = MODEL_YAW // nose +Z -> nose -Z
@@ -945,7 +946,15 @@ function receive(raw: string): void {
 /* The relay restarts, the wifi drops, the Pi sleeps — so a closed socket is not
    the end of the demo, it is two seconds of missing traffic. */
 function listen(): void {
-  const socket = new WebSocket(RELAY_URL)
+  /* On an HTTPS page Chrome throws straight away for a plain ws:// address.
+     Without this the throw would stop the module before the map draws. */
+  let socket: WebSocket
+  try {
+    socket = new WebSocket(RELAY_URL)
+  } catch (error) {
+    console.warn(`relay: can't connect to ${RELAY_URL}`, error)
+    return
+  }
   socket.onopen = () => console.log(`relay: ${RELAY_URL}`)
   socket.onmessage = (event) => receive(event.data as string)
   socket.onerror = () => socket.close()
