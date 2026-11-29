@@ -18,11 +18,13 @@ interface MoveAircraftProps extends Pick<UpdateAircraftProps, 'place'> {
 /** Teleports an aircraft to its latest position and heading. */
 export const moveAircraft = ({ message, entry, place }: MoveAircraftProps) => {
   // Altitude arrives in feet; the projector works in metres.
+  // TODO(math): feetToMetres.math.ts: feetToMetres(feet).
   const altitudeM = (message.altitude ?? 0) * feetToMetres * altitudeScale;
   place.write(aircraftAt, 0, message.lon, message.lat, altitudeM); // writes x, y, z into aircraftAt
   entry.mesh.position.set(aircraftAt[0], aircraftAt[1], aircraftAt[2]);
 
   // Track is clockwise from north; three.js turns counter-clockwise about +y, hence the minus.
+  // TODO(math): trackToYaw.math.ts: trackToYaw(trackDegrees), compass track to three.js rotation.y.
   entry.mesh.rotation.y = -three.MathUtils.degToRad(message.track ?? 0);
 
   entry.lastSeen = Date.now();

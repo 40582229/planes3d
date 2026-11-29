@@ -10,6 +10,7 @@ interface DeleteAircraftProps extends Pick<AircraftData, 'traffic'> {
 
 /** Removes aircraft not heard from for 30 s. Runs every frame. */
 export const deleteAircraft = ({ scene, traffic }: DeleteAircraftProps) => {
+  // TODO(math): isStale.math.ts: isStale(lastSeen, now), true when older than staleMs.
   const cutoff = Date.now() - staleMs;
   // Deleting from a Map while looping over it is safe in JavaScript.
   for (const [hex, entry] of traffic) {

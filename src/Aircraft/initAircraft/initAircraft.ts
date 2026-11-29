@@ -24,6 +24,7 @@ const modelYaw = Math.PI;
 
 /** Loads one model per category and sets up the shared aircraft state. */
 export const initAircraft = async ({ view }: InitAircraftProps) => {
+  // TODO(math): metresToUnits.math.ts: metresToUnits(radius), the scale from model metres to scene units.
   const unitsPerDegree = view.radius / 180; // the map is 2 radii wide for 360°
   const planeUnits = a320Degrees * unitsPerDegree;
   // One factor for every model, so an A380 still looks about twice a Cessna.
@@ -43,6 +44,7 @@ export const initAircraft = async ({ view }: InitAircraftProps) => {
           model.scale.setScalar(metresToUnits);
 
           // Centre the model and sit its bottom at the reported altitude.
+          // TODO(math): groundOffset.math.ts: groundOffset(box), the shift that centres the model with its bottom at y = 0.
           const box = new three.Box3().setFromObject(model); // measured after scaling, so in scene units
           const centre = box.getCenter(new three.Vector3());
           const height = box.max.y - box.min.y;
