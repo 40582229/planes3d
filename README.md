@@ -20,9 +20,7 @@ A Raspberry Pi with a cheap USB radio stick listens to the position broadcasts a
 ## What's interesting in the code
 
 - **A model per aircraft type.** ADS-B tells you an aircraft's emitter category: light, large, heavy, rotorcraft, glider, balloon, drone and so on. Each category has its own model, and all share one scale, so an A380 shows up about twice the size of a Cessna. The 13 models were made by an AI agent through a Blender plugin I wrote for DeepSeek's agent harness.
-- **Smooth motion between updates.** Positions arrive about once a second. Between fixes, dead reckoning carries each aircraft along its speed and track. When a new fix lands, the error is blended in over half a second, so aircraft glide instead of jumping.
-- **Believable pitch and bank.** Neither is in the feed, so both are inferred. Pitch comes from the climb rate, fitted over 7 seconds of altitude history. Bank comes from how fast the track turns: a coordinated turn at speed *v* and turn rate *ω* banks atan(*v*·*ω* / *g*). Both are eased, so radio noise doesn't make aircraft wobble.
-- **Bad data is handled.** A fix that implies more than 800 knots is ignored. If an aircraft goes quiet, it keeps flying for 3 seconds, then slows to a stop over the next 4.
+- **Simple, honest motion for now.** Each position update moves the aircraft straight to its new spot and turns it to its reported heading, and an aircraft that stops sending is removed after 30 seconds. Positions arrive about once a second, so movement steps rather than glides. Smoothing, pitch and bank are next, added one tested piece at a time.
 - **One source of truth for the map data.** The 22 MB of elevation data ships inside the earth-geo-data package. A small Vite plugin serves it straight from the package in development and copies it into the build, so there is no second copy to go stale.
 
 ## Run it
