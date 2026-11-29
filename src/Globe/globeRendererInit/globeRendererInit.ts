@@ -1,10 +1,9 @@
-import { GlobeView } from 'earth-geo-data';
 import * as three from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { GlobeData } from '../globeDataInit';
 
-interface GlobeRendererInitProps {
-  view: GlobeView;
-}
+type GlobeRendererInitProps = Pick<GlobeData, 'view'>;
+
 export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!;
   const scene = new three.Scene();
@@ -33,8 +32,7 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
   return { scene, renderer, camera, controls };
 };
 
-interface SetOrbitControlsProps {
-  view: GlobeView;
+interface SetOrbitControlsProps extends GlobeRendererInitProps {
   camera: three.PerspectiveCamera;
   renderer: three.WebGLRenderer;
 }

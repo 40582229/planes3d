@@ -1,5 +1,7 @@
 import { buildSurface, GlobeView, loadElevationGrid } from 'earth-geo-data';
 
+export type GlobeData = Awaited<ReturnType<typeof globeDataInit>>;
+
 export const globeDataInit = async () => {
   // BASE_URL is '/' in dev and '/planes3d/' on GitHub Pages
   const elevation = await loadElevationGrid('terrain-4096', {
