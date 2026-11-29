@@ -7,7 +7,7 @@ type GlobeRendererInitProps = Pick<GlobeData, 'view'>;
 export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!;
   const scene = new three.Scene();
-  // far = 16 radii, enough to see the whole map or globe from the furthest camera
+  // far = 16 radii, enough to see the whole map from the furthest camera
   const camera = new three.PerspectiveCamera(
     45,
     window.innerWidth / window.innerHeight,
@@ -15,12 +15,8 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
     view.radius * 16,
   );
 
-  // Start position: angled over the map, or far enough out to see the whole globe.
-  camera.position.set(
-    0,
-    view.surface === 'sphere' ? view.radius * 1.0 : view.radius * 0.7,
-    view.surface === 'sphere' ? view.radius * 2.6 : view.radius * 1.1,
-  );
+  // Start position: angled over the map.
+  camera.position.set(0, view.radius * 0.7, view.radius * 1.1);
 
   const renderer = new three.WebGLRenderer({ canvas, antialias: true });
   // Sharp on retina screens; capped at 2 so 3x phones don't render 9x the pixels.
@@ -55,14 +51,13 @@ const setOrbitControls = ({
 
   // Distance is measured to the target, which sits on the ground.
   controls.minDistance = view.radius * 0.0005;
-  controls.maxDistance = view.radius * (view.surface === 'sphere' ? 6 : 4);
+  controls.maxDistance = view.radius * 4;
 
   controls.zoomToCursor = true; // zoom toward the pointer, not the centre
 
-  // Map: stop just above the horizon. Globe: allow pole to pole.
+  // Stop just above the horizon, so the camera can't go under the map.
   controls.minPolarAngle = 0.05;
-  controls.maxPolarAngle =
-    view.surface === 'sphere' ? Math.PI - 0.05 : Math.PI / 2 - 0.02;
+  controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
   controls.enablePan = true;
   controls.screenSpacePanning = true; // pan follows the screen, so you can move up too

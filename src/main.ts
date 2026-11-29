@@ -75,12 +75,10 @@ const relayUrl =
 
 /* Real size would be invisible at this scale, so aircraft are drawn oversized.
    An A320 (36 m) is drawn 0.072° wide; every model shares that factor, so an
-   A380 is still about twice a Cessna. Sized in degrees so it works on both
-   the map and the globe. */
+   A380 is still about twice a Cessna. */
 const a320Metres = 36;
 const a320Degrees = 0.072;
-const unitsPerDegree =
-  view.surface === 'sphere' ? (view.radius * Math.PI) / 180 : view.radius / 180;
+const unitsPerDegree = view.radius / 180; // the map is 2 radii wide for 360°
 const planeUnits = a320Degrees * unitsPerDegree;
 const metresToUnits = planeUnits / a320Metres;
 
@@ -93,55 +91,7 @@ const modelYaw = Math.PI;
 const place = projector(view);
 const at = new Float32Array(3);
 
-/* ── orientation ───────────────────────────────────────────────────────────
-   Map: up +y, east +x, north -z everywhere.
-   Globe: up is away from the centre, so the axes are rebuilt per position. */
-const pole = new three.Vector3(0, 1, 0);
-const upAxis = new three.Vector3();
-const eastAxis = new three.Vector3();
-const northAxis = new three.Vector3();
-const heading = new three.Vector3();
-const rightAxis = new three.Vector3();
-const backAxis = new three.Vector3();
-const basis = new three.Matrix4();
 const radians = Math.PI / 180;
-
-function orient(
-  mesh: three.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  track: number | undefined,
-): void {
-  if (view.surface === 'sphere') {
-    upAxis.set(x, y, z).normalize();
-    eastAxis.crossVectors(pole, upAxis);
-    // At a pole there is no east; pick +x so the maths stays finite.
-    if (eastAxis.lengthSq() < 1e-8) eastAxis.set(1, 0, 0);
-    eastAxis.normalize();
-    northAxis.crossVectors(upAxis, eastAxis);
-  } else {
-    upAxis.copy(pole);
-    eastAxis.set(1, 0, 0);
-    northAxis.set(0, 0, -1);
-  }
-
-  // Compass angle (clockwise from north): north pairs with cos, east with sin.
-  const theta = (track ?? 0) * radians;
-  heading
-    .copy(northAxis)
-    .multiplyScalar(Math.cos(theta))
-    .addScaledVector(eastAxis, Math.sin(theta));
-  rightAxis
-    .copy(eastAxis)
-    .multiplyScalar(Math.cos(theta))
-    .addScaledVector(northAxis, -Math.sin(theta));
-  backAxis.copy(heading).negate(); // nose is -Z, so the third axis points backwards
-
-  mesh.quaternion.setFromRotationMatrix(
-    basis.makeBasis(rightAxis, upAxis, backAxis),
-  );
-}
 
 interface Tracked {
   readonly mesh: three.Group;
@@ -240,7 +190,8 @@ function receive(raw: string): void {
   place.write(at, 0, message.lon, message.lat, altitudeM);
   entry.mesh.position.set(at[0], at[1], at[2]);
 
-  orient(entry.mesh, at[0], at[1], at[2], message.track);
+  // Track is clockwise from north; three.js turns counter-clockwise about +y, hence the minus.
+  entry.mesh.rotation.y = -(message.track ?? 0) * radians;
 
   entry.lastSeen = Date.now();
 }
@@ -267,8 +218,8 @@ listen();
 const staleMs = 30_000;
 
 function tick(): void {
-  // Keep the orbit target above the ground on the map.
-  if (view.surface === 'plane' && controls.target.y < 0) controls.target.y = 0;
+  // Keep the orbit target above the ground.
+  if (controls.target.y < 0) controls.target.y = 0;
 
   controls.update(); // needed every frame for dragging and damping
 
