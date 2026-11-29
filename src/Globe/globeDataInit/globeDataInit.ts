@@ -1,4 +1,8 @@
-import { buildSurface, GlobeView, loadElevationGrid } from 'earth-geo-data';
+import {
+  buildSurface,
+  loadElevationGrid,
+  type GlobeView,
+} from 'earth-geo-data';
 
 export type GlobeData = Awaited<ReturnType<typeof globeDataInit>>;
 
