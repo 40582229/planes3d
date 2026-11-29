@@ -31,7 +31,8 @@ Run `typecheck` and `build` after every change.
 - **Motion is teleport-only for now.** Each message moves the aircraft straight to its new position and heading. Smoothing is being rebuilt by hand, one piece at a time, in this order: heading, bad-fix filter, lerp smoothing, dead reckoning, bank. Don't jump ahead. When asked about the maths, explain it rather than writing it.
 - **New logic goes in small pure functions**, one per file under `src/`, each with a test. There's no test runner yet; ask before adding one (Vitest is the likely choice).
 - **Comments: short and in plain English.** One line, saying *why*, not *what*. No essay blocks, no tutorial-style explanations, no commented-out code.
-- **Only the flat map is used** (`VIEW.surface = 'plane'`). Don't add globe-only code.
+- **camelCase for every identifier we declare**, module-level constants included: `relayUrl`, `modelYaw`, `staleMs`, not `RELAY_URL`. Types and interfaces stay PascalCase (`Aircraft`), and names we don't own keep their own spelling (Three.js APIs, env vars, ADS-B codes like `'A1'`).
+- **Only the flat map is used** (`view.surface = 'plane'`). Don't add globe-only code.
 - **Asset URLs use `import.meta.env.BASE_URL`**, or they break on GitHub Pages.
 - **Keep the README honest.** It must describe only what the code actually does. Update it in the same change as the feature.
 - **Don't commit, push or deploy unless asked.**
