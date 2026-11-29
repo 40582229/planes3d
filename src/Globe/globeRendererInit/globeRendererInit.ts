@@ -1,8 +1,15 @@
+import { projector } from 'earth-geo-data';
 import * as three from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GlobeData } from '../globeDataInit';
 
 type GlobeRendererInitProps = Pick<GlobeData, 'view'>;
+
+// Start view: over the sea just north of Scotland, so the UK is in frame, looking south to Africa.
+const cameraLon = -3.4;
+const cameraLat = 66; // far enough north that all of Scotland is in frame
+const targetLon = -2;
+const targetLat = 51; // southern England, so Africa sits higher up the view
 
 /** Creates the scene, camera, renderer and orbit controls. */
 export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
@@ -16,15 +23,22 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
     view.radius * 16,
   );
 
-  // Start position: angled over the map.
-  camera.position.set(0, view.radius * 0.7, view.radius * 1.1);
+  // Same projector as the terrain, so lat/lon land on the right spot of the map.
+  const place = projector(view);
+  const point = new Float32Array(3);
+
+  place.write(point, 0, cameraLon, cameraLat, 0);
+  camera.position.set(point[0], view.radius * 0.04, point[2]); // height in scene units
+
+  place.write(point, 0, targetLon, targetLat, 0);
+  const target = new three.Vector3(point[0], 0, point[2]);
 
   const renderer = new three.WebGLRenderer({ canvas, antialias: true });
   // Sharp on retina screens; capped at 2 so 3x phones don't render 9x the pixels.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
 
-  const { controls } = setOrbitControls({ view, camera, renderer });
+  const { controls } = setOrbitControls({ view, camera, renderer, target });
 
   return { scene, renderer, camera, controls };
 };
@@ -32,6 +46,8 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
 interface SetOrbitControlsProps extends GlobeRendererInitProps {
   camera: three.PerspectiveCamera;
   renderer: three.WebGLRenderer;
+  /** The point the camera looks at and orbits around. */
+  target: three.Vector3;
 }
 
 /** Left-drag orbits, right-drag pans, wheel zooms, R resets. Needs controls.update() every frame. */
@@ -39,10 +55,12 @@ const setOrbitControls = ({
   view,
   camera,
   renderer,
+  target,
 }: SetOrbitControlsProps) => {
   const controls = new OrbitControls(camera, renderer.domElement);
 
-  controls.target.set(0, 0, 0);
+  controls.target.copy(target);
+  controls.update(); // turn the camera to face the target before the first frame
 
   controls.enableDamping = true; // glide to a stop instead of stopping dead
   controls.dampingFactor = 0.05;
@@ -69,7 +87,7 @@ const setOrbitControls = ({
   addEventListener('keydown', (event) => {
     if (event.key !== 'r' && event.key !== 'R') return;
     camera.position.copy(home);
-    controls.target.set(0, 0, 0);
+    controls.target.copy(target);
     controls.update();
   });
 

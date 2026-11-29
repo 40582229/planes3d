@@ -45,7 +45,7 @@ You need a Linux machine (a Raspberry Pi works) with an RTL-SDR USB stick and du
 
 3. Open `http://localhost:3000/?relay=ws://<relay-host>:3001`.
 
-Without a relay you get the map and no aircraft. If the page is served over HTTPS, the browser will only connect to a secure WebSocket (`wss://`), so put the relay behind HTTPS too, for example with ngrok.
+Without a relay you get the map and no aircraft. If the page is served over HTTPS, the browser will only connect to a secure WebSocket (`wss://`), so put the relay behind HTTPS too, for example with ngrok. The live site connects to my Pi's relay through an ngrok tunnel; when the Pi is off it shows the map only.
 
 **Controls:** drag to orbit, scroll to zoom, arrow keys to pan, `R` to reset the camera.
 

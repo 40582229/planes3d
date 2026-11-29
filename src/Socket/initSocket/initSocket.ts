@@ -5,10 +5,10 @@ interface InitSocketProps {
 
 /** Connects to the relay WebSocket and reconnects whenever it closes. */
 export const initSocket = ({ onMessage }: InitSocketProps) => {
-  // ?relay=ws://host:port overrides the default Pi address.
+  // Default is the Pi's relay through its ngrok tunnel; ?relay=ws://host:port overrides it for local testing.
   const relayUrl =
     new URLSearchParams(location.search).get('relay') ??
-    'ws://192.168.0.184:3001';
+    'wss://brickred-carmelia-nonpluralistic.ngrok-free.dev';
 
   // Chrome throws at once for ws:// on an HTTPS page; don't let that stop the map loading.
   let socket: WebSocket;
