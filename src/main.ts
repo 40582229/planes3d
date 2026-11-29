@@ -12,8 +12,14 @@ globeInit({ view, positions, colors, indices, scene });
 
 const { traffic, templates, place } = await initAircraft({ view });
 
+// Badge shown while the relay is down, so an empty sky doesn't look broken.
+const relayStatus = document.querySelector<HTMLElement>('.relay-status')!; // always in index.html
+
 initSocket({
   onMessage: (raw) => updateAircraft({ raw, scene, templates, place, traffic }),
+  onStatus: (connected) => {
+    relayStatus.hidden = connected;
+  },
 });
 
 /** Runs once per frame: controls, stale aircraft, then draw. */
