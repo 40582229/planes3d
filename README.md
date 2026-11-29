@@ -17,6 +17,14 @@ A Raspberry Pi with a cheap USB radio stick listens to the position broadcasts a
 2. **Relay.** [gpswebsocketapi](https://github.com/40582229/gpswebsocketapi) reads the decoded feed, merges the separate messages each aircraft sends into one record, adds the aircraft's category, and pushes updates to the browser over a WebSocket.
 3. **Scene.** The terrain is built from global elevation data by my [earth-geo-data](https://www.npmjs.com/package/earth-geo-data) package, with height exaggerated 15x so mountains read. Each aircraft gets a 3D model for its type.
 
+## How the code fits together
+
+`src/main.ts` is wiring only. It builds the map once, then turns every relay message into a plane in the sky and runs a single loop per frame.
+
+![The three paths through the code: boot, one relay message, and one frame.](docs/code-flow.png)
+
+Each folder is one job, and a folder is only reached through its `index.ts`: `Globe/` turns elevation data into a mesh and a camera, `Aircraft/` loads the models and keeps the live map of traffic, `Socket/` owns the WebSocket and reconnects when it drops.
+
 ## What's interesting in the code
 
 - **A model per aircraft type.** ADS-B tells you an aircraft's emitter category: light, large, heavy, rotorcraft, glider, balloon, drone and so on. Each category has its own model, and all share one scale, so an A380 shows up about twice the size of a Cessna. The 13 models were made by an AI agent through a Blender plugin I wrote for DeepSeek's agent harness.
