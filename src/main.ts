@@ -16,26 +16,27 @@ globeInit({ view, positions, colors, indices, scene });
 /* ── aircraft feed ─────────────────────────────────────────────────────────
    One relay message = one aircraft. Aviation units: altitude in feet, speed in
    knots, track in degrees clockwise from true north. */
+// Categories with a model. Each loads public/data/models/ac_<lowercase>.glb.
+const modelled = [
+  'A1',
+  'A2',
+  'A3',
+  'A4',
+  'A5',
+  'A6',
+  'A7',
+  'B1',
+  'B2',
+  'B3',
+  'B4',
+  'B6',
+  'B7',
+] as const;
+type ModelledCategory = (typeof modelled)[number];
+
+// A0 = no info, C = ground vehicles and obstacles: neither has a model.
 type EmitterCategory =
-  | 'A0'
-  | 'A1'
-  | 'A2'
-  | 'A3'
-  | 'A4'
-  | 'A5'
-  | 'A6'
-  | 'A7'
-  | 'B1'
-  | 'B2'
-  | 'B3'
-  | 'B4'
-  | 'B6'
-  | 'B7'
-  | 'C1'
-  | 'C2'
-  | 'C3'
-  | 'C4'
-  | 'C5';
+  ModelledCategory | 'A0' | 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
 
 interface Aircraft {
   /** ICAO address, the unique key per aircraft. */
@@ -100,45 +101,16 @@ interface Tracked {
 
 const traffic = new Map<string, Tracked>();
 
-// Emitter category -> model. Unknown (incl. A0) falls back to an airliner.
-const modelFor: Readonly<Record<string, string>> = {
-  A1: 'a1',
-  A2: 'a2',
-  A3: 'a3',
-  A4: 'a4',
-  A5: 'a5',
-  A6: 'a6',
-  A7: 'a7',
-  B1: 'b1',
-  B2: 'b2',
-  B3: 'b3',
-  B4: 'b4',
-  B6: 'b6',
-  B7: 'b7',
-};
-const fallbackModel = 'a3';
-
-const modelKeys = [
-  'a1',
-  'a2',
-  'a3',
-  'a4',
-  'a5',
-  'a6',
-  'a7',
-  'b1',
-  'b2',
-  'b3',
-  'b4',
-  'b6',
-  'b7',
-];
+// No category, or one without a model (A0): draw an airliner.
+const fallbackCategory: ModelledCategory = 'A3';
 
 // Load each model once; aircraft get clones, which share geometry and materials.
-function loadModel(key: string): Promise<[string, three.Group]> {
+function loadModel(
+  category: ModelledCategory,
+): Promise<[EmitterCategory, three.Group]> {
   return new Promise((resolve, reject) => {
     new GLTFLoader().load(
-      `${import.meta.env.BASE_URL}data/models/ac_${key}.glb`,
+      `${import.meta.env.BASE_URL}data/models/ac_${category.toLowerCase()}.glb`,
       (gltf) => {
         const model = gltf.scene;
         model.rotation.y = modelYaw; // nose +Z -> nose -Z
@@ -154,7 +126,7 @@ function loadModel(key: string): Promise<[string, three.Group]> {
 
         const wrapper = new three.Group();
         wrapper.add(model); // wrapper.position = where, wrapper.rotation = which way
-        resolve([key, wrapper]);
+        resolve([category, wrapper]);
       },
       undefined,
       reject,
@@ -162,10 +134,7 @@ function loadModel(key: string): Promise<[string, three.Group]> {
   });
 }
 
-const templates = new Map<string, three.Group>();
-for (const [key, wrapper] of await Promise.all(modelKeys.map(loadModel))) {
-  templates.set(key, wrapper);
-}
+const templates = new Map(await Promise.all(modelled.map(loadModel)));
 
 function receive(raw: string): void {
   const message = JSON.parse(raw) as Aircraft;
@@ -176,10 +145,10 @@ function receive(raw: string): void {
 
   let entry = traffic.get(message.hex);
   if (!entry) {
-    const template = templates.get(
-      modelFor[message.category ?? ''] ?? fallbackModel,
-    );
-    if (!template) return; // models still loading, or one failed
+    const template =
+      templates.get(message.category ?? fallbackCategory) ??
+      templates.get(fallbackCategory);
+    if (!template) return; // only if the fallback model failed to load
     entry = { mesh: template.clone(true), lastSeen: 0 };
     scene.add(entry.mesh);
     traffic.set(message.hex, entry);
