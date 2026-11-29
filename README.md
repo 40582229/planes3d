@@ -19,11 +19,11 @@ A Raspberry Pi with a cheap USB radio stick listens to the position broadcasts a
 
 ## How the code fits together
 
-`src/main.ts` is wiring only. It builds the map once, then turns every relay message into a plane in the sky and runs a single loop per frame.
+`src/main.ts` is wiring only. It builds the map once, then turns every relay message into a plane in the sky, runs a single loop per frame, and keeps the corner badge honest.
 
-![The three paths through the code: boot, one relay message, and one frame.](docs/code-flow.png)
+![The four paths through the code: boot, one relay message, one frame, and the corner badge.](docs/code-flow.png)
 
-Each folder is one job, and a folder is only reached through its `index.ts`: `Globe/` turns elevation data into a mesh and a camera, `Aircraft/` loads the models and keeps the live map of traffic, `Socket/` owns the WebSocket and reconnects when it drops.
+Each folder is one job, and a folder is only reached through its `index.ts`: `Globe/` turns elevation data into a mesh and a camera, `Aircraft/` loads the models and keeps the live map of traffic, `Socket/` owns the WebSocket and reports when the relay connects or drops, and `Status/` is the corner badge.
 
 ## What's interesting in the code
 
