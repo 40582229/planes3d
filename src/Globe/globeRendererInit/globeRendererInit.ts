@@ -4,10 +4,11 @@ import type { GlobeData } from '../globeDataInit';
 
 type GlobeRendererInitProps = Pick<GlobeData, 'view'>;
 
+/** Creates the scene, camera, renderer and orbit controls. */
 export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
-  const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!;
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!; // always in index.html
   const scene = new three.Scene();
-  // far = 16 radii, enough to see the whole map from the furthest camera
+  // far = 16 radii, enough to see the whole map from the furthest camera.
   const camera = new three.PerspectiveCamera(
     45,
     window.innerWidth / window.innerHeight,
@@ -33,14 +34,12 @@ interface SetOrbitControlsProps extends GlobeRendererInitProps {
   renderer: three.WebGLRenderer;
 }
 
+/** Left-drag orbits, right-drag pans, wheel zooms, R resets. Needs controls.update() every frame. */
 const setOrbitControls = ({
   view,
   camera,
   renderer,
 }: SetOrbitControlsProps) => {
-  /* ── camera controls ───────────────────────────────────────────────────────
-     Left-drag orbits, right-drag pans, wheel zooms. controls.update() must run
-   every frame (see tick) or dragging does nothing. */
   const controls = new OrbitControls(camera, renderer.domElement);
 
   controls.target.set(0, 0, 0);
@@ -64,7 +63,7 @@ const setOrbitControls = ({
   controls.panSpeed = 1;
   controls.keyPanSpeed = 30;
 
-  // R resets the camera.
+  // Remember the start position so R can go back to it.
   const home = camera.position.clone();
 
   addEventListener('keydown', (event) => {

@@ -5,6 +5,7 @@ interface GlobeInitProps extends Omit<GlobeData, 'width' | 'height'> {
   scene: three.Scene;
 }
 
+/** Builds the terrain mesh and its lights, and adds them to the scene. */
 export const globeInit = ({
   view,
   positions,
@@ -12,22 +13,18 @@ export const globeInit = ({
   colors,
   scene,
 }: GlobeInitProps) => {
-  /* ── terrain mesh ──────────────────────────────────────────────────────────
-   3 numbers per vertex (x, y, z) and per colour (r, g, b). The index lists which
-   three vertices make each triangle, so each vertex is stored once. */
-
   const geometry = new three.BufferGeometry();
-  geometry.setAttribute('position', new three.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new three.BufferAttribute(colors, 3));
-  geometry.setIndex(new three.BufferAttribute(indices, 1)); // 1 number per index
+  geometry.setAttribute('position', new three.BufferAttribute(positions, 3)); // x, y, z per vertex
+  geometry.setAttribute('color', new three.BufferAttribute(colors, 3)); // r, g, b per vertex
+  // Three indices per triangle, so a vertex shared by triangles is stored once.
+  geometry.setIndex(new three.BufferAttribute(indices, 1));
 
   // Lit materials need normals; without them the terrain renders black.
   geometry.computeVertexNormals();
 
-  // Ambient so nothing is fully black, directional to show the relief.
-  // three.js divides light by PI, which is why the intensities look high.
-  scene.add(new three.AmbientLight(0xffffff, 1.5));
-  const sun = new three.DirectionalLight(0xffffff, 1.6);
+  // Intensities look high because three.js divides light by PI.
+  scene.add(new three.AmbientLight(0xffffff, 1.5)); // so nothing is fully black
+  const sun = new three.DirectionalLight(0xffffff, 1.6); // shows the relief
   sun.position.set(view.radius * 0.4, view.radius * 0.8, view.radius * 0.3); // over the camera's shoulder
   scene.add(sun);
 

@@ -1,0 +1,1 @@
+export { hasPosition } from './hasPosition';
