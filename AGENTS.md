@@ -21,14 +21,15 @@ Run `typecheck` and `build` after every change.
 
 ## Layout
 
-- `src/main.ts`: wiring only. Runs the three `Globe` steps, loads the aircraft, connects the socket to `updateAircraft`, and runs the render loop (stale removal, resize).
+- `src/main.ts`: wiring only. Runs the three `Globe` steps, loads the aircraft, connects the socket to `updateAircraft` and the status badge, and runs the render loop (stale removal, badge, resize).
 - `src/Globe/globeDataInit/`: loads the elevation grid and builds the terrain vertices with earth-geo-data; owns the `view` settings. Exports `GlobeData`, the type of what it returns.
 - `src/Globe/globeRendererInit/`: scene, camera, renderer and orbit controls (R resets the camera).
 - `src/Globe/globeInit/`: terrain mesh, material and lights, added to the scene.
 - `src/Aircraft/initAircraft/`: loads one model per category and returns `{ templates, place, traffic }`. Exports `AircraftData`, the type of what it returns.
 - `src/Aircraft/updateAircraft/`: handles one relay message: `hasPosition`, then `spawnAircraft` if it's new, then `moveAircraft`.
 - `src/Aircraft/aircraft.types.ts` / `aircraft.constants.ts`: types and constants used by more than one Aircraft folder. A constant used in one place stays in that file.
-- `src/Socket/initSocket/`: the relay WebSocket; calls `onMessage` per message and reconnects after 2 s.
+- `src/Socket/initSocket/`: the relay WebSocket; calls `onMessage` per message, reports `onStatus(connected)`, and reconnects after 2 s.
+- `src/Status/initStatus/`: the corner badge in `index.html`: "offline" while the relay is down, "no planes in range" when it's up but the sky is empty.
 - One function per folder, each with an `index.ts` barrel; each top-level folder's `index.ts` re-exports them all.
 - `vite.config.ts`: a small plugin that serves the elevation data from the installed `earth-geo-data` package in dev and copies it into `dist` on build. `base` is `/planes3d/` for GitHub Pages builds.
 - `public/data/models/`: one `.glb` per ADS-B emitter category.

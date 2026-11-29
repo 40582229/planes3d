@@ -17,7 +17,7 @@
         width: 100%;
         height: 100%;
       }
-      .relay-status {
+      .status-badge {
         position: fixed;
         top: 12px;
         left: 12px;
@@ -28,14 +28,14 @@
         font: 13px system-ui, sans-serif;
         pointer-events: none;
       }
-      .relay-status[hidden] {
+      .status-badge[hidden] {
         display: none;
       }
     </style>
   </head>
   <body>
     <canvas class="canvas"></canvas>
-    <div class="relay-status" hidden>Live planes offline: receiver not connected</div>
+    <div class="status-badge" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

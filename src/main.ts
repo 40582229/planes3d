@@ -1,6 +1,7 @@
 import { globeDataInit, globeInit, globeRendererInit } from './Globe';
 import { deleteAircraft, initAircraft, updateAircraft } from './Aircraft';
 import { initSocket } from './Socket';
+import { initStatus } from './Status';
 
 // planes3d: live ADS-B aircraft on a 3D terrain map. This file only wires the parts together.
 
@@ -12,14 +13,12 @@ globeInit({ view, positions, colors, indices, scene });
 
 const { traffic, templates, place } = await initAircraft({ view });
 
-// Badge shown while the relay is down, so an empty sky doesn't look broken.
-const relayStatus = document.querySelector<HTMLElement>('.relay-status')!; // always in index.html
+// Corner badge, so an empty sky doesn't look broken.
+const { onStatus, updateStatus } = initStatus();
 
 initSocket({
   onMessage: (raw) => updateAircraft({ raw, scene, templates, place, traffic }),
-  onStatus: (connected) => {
-    relayStatus.hidden = connected;
-  },
+  onStatus,
 });
 
 /** Runs once per frame: controls, stale aircraft, then draw. */
@@ -30,6 +29,8 @@ function tick(): void {
   controls.update(); // needed every frame for dragging and damping
 
   deleteAircraft({ scene, traffic });
+
+  updateStatus({ planeCount: traffic.size });
 
   renderer.render(scene, camera);
   window.requestAnimationFrame(tick);
