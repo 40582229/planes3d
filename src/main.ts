@@ -1,93 +1,16 @@
 import * as three from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildSurface, loadElevationGrid, projector } from 'earth-geo-data';
-import type { GlobeView } from 'earth-geo-data';
+import { projector } from 'earth-geo-data';
+import { globeDataInit, globeRendererInit } from './Globe';
 
 /* planes3d: live ADS-B aircraft over a 3D terrain map.
    earth-geo-data loads the elevation grid and turns it into vertices; this file
    builds the scene and places aircraft from the relay's WebSocket feed. */
 
-// BASE_URL is '/' in dev and '/planes3d/' on GitHub Pages
-const elevation = await loadElevationGrid('terrain-4096', {
-  base: `${import.meta.env.BASE_URL}data/earthGeoData/`,
-});
+const { view, positions, colors, indices } = await globeDataInit();
 
-// Scene scale. The mesh, aircraft placement and camera all read this.
-const view: GlobeView = {
-  surface: 'plane',
-  radius: 20000, // how wide the map is, in scene units
-  heightExaggeration: 15, // 1 = true to life (looks flat)
-  longitudeOffset: -45, // turns Africa and Europe to face the camera
-};
+const { scene, renderer, camera, controls } = globeRendererInit({ view });
 
-const globe = buildSurface(elevation, { view });
-
-const { positions, colors, indices, width, height } = globe;
-
-console.log(`globe: ${width} x ${height} grid -> ${positions.length} numbers`);
-console.log(
-  `  = ${positions.length / 3} vertices (${positions.length % 3 === 0 ? 'whole number, good' : 'NOT divisible by 3 — NaN incoming'})`,
-);
-
-const canvas = document.querySelector<HTMLCanvasElement>('canvas.canvas')!;
-const scene = new three.Scene();
-// far = 16 radii, enough to see the whole map or globe from the furthest camera
-const camera = new three.PerspectiveCamera(
-  45,
-  window.innerWidth / window.innerHeight,
-  1,
-  view.radius * 16,
-);
-
-// Start position: angled over the map, or far enough out to see the whole globe.
-camera.position.set(
-  0,
-  view.surface === 'sphere' ? view.radius * 1.0 : view.radius * 0.7,
-  view.surface === 'sphere' ? view.radius * 2.6 : view.radius * 1.1,
-);
-
-const renderer = new three.WebGLRenderer({ canvas, antialias: true });
-// Sharp on retina screens; capped at 2 so 3x phones don't render 9x the pixels.
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-
-/* ── camera controls ───────────────────────────────────────────────────────
-   Left-drag orbits, right-drag pans, wheel zooms. controls.update() must run
-   every frame (see tick) or dragging does nothing. */
-const controls = new OrbitControls(camera, renderer.domElement);
-
-controls.target.set(0, 0, 0);
-
-controls.enableDamping = true; // glide to a stop instead of stopping dead
-controls.dampingFactor = 0.05;
-controls.rotateSpeed = 0.6;
-
-// Distance is measured to the target, which sits on the ground.
-controls.minDistance = view.radius * 0.0005;
-controls.maxDistance = view.radius * (view.surface === 'sphere' ? 6 : 4);
-
-controls.zoomToCursor = true; // zoom toward the pointer, not the centre
-
-// Map: stop just above the horizon. Globe: allow pole to pole.
-controls.minPolarAngle = 0.05;
-controls.maxPolarAngle =
-  view.surface === 'sphere' ? Math.PI - 0.05 : Math.PI / 2 - 0.02;
-
-controls.enablePan = true;
-controls.screenSpacePanning = true; // pan follows the screen, so you can move up too
-controls.panSpeed = 1;
-controls.keyPanSpeed = 30;
-
-// R resets the camera.
-const home = camera.position.clone();
-
-addEventListener('keydown', (event) => {
-  if (event.key !== 'r' && event.key !== 'R') return;
-  camera.position.copy(home);
-  controls.target.set(0, 0, 0);
-  controls.update();
-});
 
 /* ── terrain mesh ──────────────────────────────────────────────────────────
    3 numbers per vertex (x, y, z) and per colour (r, g, b). The index lists which

@@ -1,0 +1,1 @@
+export { globeDataInit } from './globeDataInit';

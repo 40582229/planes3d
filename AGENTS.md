@@ -21,7 +21,10 @@ Run `typecheck` and `build` after every change.
 
 ## Layout
 
-- `src/main.ts`: the whole app (scene, camera controls, terrain mesh, aircraft feed).
+- `src/main.ts`: terrain mesh, lighting and the aircraft feed (models, placement, heading, stale removal).
+- `src/Globe/globeDataInit/`: loads the elevation grid and builds the terrain vertices with earth-geo-data; owns the `view` settings.
+- `src/Globe/globeRendererInit/`: scene, camera, renderer and orbit controls (R resets the camera).
+- One function per folder, each with an `index.ts` barrel; `src/Globe/index.ts` re-exports both.
 - `vite.config.ts`: a small plugin that serves the elevation data from the installed `earth-geo-data` package in dev and copies it into `dist` on build. `base` is `/planes3d/` for GitHub Pages builds.
 - `public/data/models/`: one `.glb` per ADS-B emitter category.
 
