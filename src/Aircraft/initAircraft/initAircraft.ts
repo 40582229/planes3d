@@ -28,7 +28,7 @@ export const initAircraft = async ({ view }: InitAircraftProps) => {
   const unitsPerDegree = view.radius / 180; // the map is 2 radii wide for 360°
   const planeUnits = a320Degrees * unitsPerDegree;
   // One factor for every model, so an A380 still looks about twice a Cessna.
-  const metresToUnits = planeUnits / a320Metres * 2;
+  const metresToUnits = planeUnits / a320Metres * 2.5;
 
   /** Loads one category's .glb, scaled and wrapped so it can be placed and turned. */
   function loadModel(
