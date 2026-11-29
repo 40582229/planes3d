@@ -21,10 +21,11 @@ Run `typecheck` and `build` after every change.
 
 ## Layout
 
-- `src/main.ts`: terrain mesh, lighting and the aircraft feed (models, placement, heading, stale removal).
-- `src/Globe/globeDataInit/`: loads the elevation grid and builds the terrain vertices with earth-geo-data; owns the `view` settings.
+- `src/main.ts`: wires the three `Globe` steps together, then runs the aircraft feed (models, placement, heading, stale removal).
+- `src/Globe/globeDataInit/`: loads the elevation grid and builds the terrain vertices with earth-geo-data; owns the `view` settings. Exports `GlobeData`, the type of what it returns.
 - `src/Globe/globeRendererInit/`: scene, camera, renderer and orbit controls (R resets the camera).
-- One function per folder, each with an `index.ts` barrel; `src/Globe/index.ts` re-exports both.
+- `src/Globe/globeInit/`: terrain mesh, material and lights, added to the scene.
+- One function per folder, each with an `index.ts` barrel; `src/Globe/index.ts` re-exports them all.
 - `vite.config.ts`: a small plugin that serves the elevation data from the installed `earth-geo-data` package in dev and copies it into `dist` on build. `base` is `/planes3d/` for GitHub Pages builds.
 - `public/data/models/`: one `.glb` per ADS-B emitter category.
 
@@ -35,6 +36,7 @@ Run `typecheck` and `build` after every change.
 - **New logic goes in small pure functions**, one per file under `src/`, each with a test. There's no test runner yet; ask before adding one (Vitest is the likely choice).
 - **Comments: short and in plain English.** One line, saying *why*, not *what*. No essay blocks, no tutorial-style explanations, no commented-out code.
 - **camelCase for every identifier we declare**, module-level constants included: `relayUrl`, `modelYaw`, `staleMs`, not `RELAY_URL`. Types and interfaces stay PascalCase (`Aircraft`), and names we don't own keep their own spelling (Three.js APIs, env vars, ADS-B codes like `'A1'`).
+- **Derive types from `GlobeData`, don't redeclare them.** Props built from its data use `Pick` / `Omit` on it (`Pick<GlobeData, 'view'>`), so a change to `globeDataInit`'s return flows through. Import types with `import type`.
 - **Only the flat map is used** (`view.surface = 'plane'`). Don't add globe-only code.
 - **Asset URLs use `import.meta.env.BASE_URL`**, or they break on GitHub Pages.
 - **Keep the README honest.** It must describe only what the code actually does. Update it in the same change as the feature.
