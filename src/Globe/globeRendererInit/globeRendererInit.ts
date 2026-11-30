@@ -17,10 +17,10 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
   const scene = new three.Scene();
   // far = 16 radii, enough to see the whole map from the furthest camera.
   const camera = new three.PerspectiveCamera(
-    45,
+    30,
     window.innerWidth / window.innerHeight,
     1,
-    view.radius * 16,
+    view.radius / 3,
   );
 
   // Same projector as the terrain, so lat/lon land on the right spot of the map.

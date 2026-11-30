@@ -30,7 +30,7 @@ export const globeInit = ({
 
   const material = new three.MeshPhysicalMaterial({
     vertexColors: true,
-    side: three.DoubleSide,
+    
   });
   // Pushes the terrain back in depth so lines drawn on it don't flicker.
   material.polygonOffset = true;
