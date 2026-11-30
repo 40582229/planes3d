@@ -28,9 +28,8 @@ export const globeInit = ({
   sun.position.set(view.radius * 0.4, view.radius * 0.8, view.radius * 0.3); // over the camera's shoulder
   scene.add(sun);
 
-  const material = new three.MeshPhysicalMaterial({
+  const material = new three.MeshLambertMaterial({
     vertexColors: true,
-    
   });
   // Pushes the terrain back in depth so lines drawn on it don't flicker.
   material.polygonOffset = true;
