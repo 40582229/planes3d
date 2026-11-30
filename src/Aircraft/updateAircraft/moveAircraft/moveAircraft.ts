@@ -15,6 +15,19 @@ interface MoveAircraftProps extends Pick<UpdateAircraftProps, 'place'> {
   entry: Tracked;
 }
 
+/*TO DO:// per message  (was moveAircraft)
+setAircraftTarget({ message, entry, place }): void
+  entry.target.set(x, y, z)
+  entry.targetYaw = -degToRad(track)
+  entry.lastSeen = Date.now()
+
+// per frame  — loops traffic
+smoothAircraft({ traffic, dt }): void
+  for each entry: damp position x/y/z, damp wrapped yaw
+
+// tick()
+smoothAircraft({ traffic, dt })*/ 
+
 /** Teleports an aircraft to its latest position and heading. */
 export const moveAircraft = ({ message, entry, place }: MoveAircraftProps) => {
   // Altitude arrives in feet; the projector works in metres.
