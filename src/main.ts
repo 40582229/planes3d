@@ -22,7 +22,7 @@ initSocket({
 });
 
 /** Runs once per frame: controls, stale aircraft, then draw. */
-function tick(): void {
+const tick = (): void => {
   // Keep the orbit target above the ground.
   if (controls.target.y < 0) controls.target.y = 0;
 
