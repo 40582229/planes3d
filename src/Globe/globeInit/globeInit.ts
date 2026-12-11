@@ -15,7 +15,7 @@ export const globeInit = ({
 }: GlobeInitProps) => {
   const geometry = new three.BufferGeometry();
   geometry.setAttribute('position', new three.BufferAttribute(positions, 3)); // x, y, z per vertex
-  geometry.setAttribute('color', new three.BufferAttribute(colors, 3)); // r, g, b per vertex
+  geometry.setAttribute('color', new three.BufferAttribute(colors, 3, true)); // r, g, b per vertex, 16-bit
   // Three indices per triangle, so a vertex shared by triangles is stored once.
   geometry.setIndex(new three.BufferAttribute(indices, 1));
 
