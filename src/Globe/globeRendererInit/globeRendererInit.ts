@@ -20,9 +20,11 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
     30,
     window.innerWidth / window.innerHeight,
     1,
-    view.radius / 3,
+    view.radius / 2,
   );
 
+  scene.fog = new three.Fog( 0xcccccc,     1,
+    view.radius / 2, );  
   // Same projector as the terrain, so lat/lon land on the right spot of the map.
   const place = projector(view);
   const point = new Float32Array(3);
@@ -39,6 +41,8 @@ export const globeRendererInit = ({ view }: GlobeRendererInitProps) => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 
   const { controls } = setOrbitControls({ view, camera, renderer, target });
+
+
 
   return { scene, renderer, camera, controls };
 };
